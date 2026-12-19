@@ -5,6 +5,11 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
+
 class KVStoreTest {
 
     private KVStore<String, String> kvStore;
@@ -38,20 +43,34 @@ class KVStoreTest {
     }
 
     @Test
-    void testConcurrentAddRespectMaxSize() throws InterruptedException {
+    void testUpdateWhenFull(){
         kvStore = new KVStore<>(1);
+        assertTrue(kvStore.add("key", "value"));
+        // store is full now but updating existing key should still succeed
+        assertTrue(kvStore.add("key", "newValue"));
+        assertEquals("newValue", kvStore.get("key"));
+    }
 
-        Runnable addTask = () -> kvStore.add("key1", "value1");
+    @Test
+    void testDelete() {
+        kvStore.add("key", "value");
+        assertTrue(kvStore.delete("key"));
+        assertNull(kvStore.get("key"));
+        assertFalse(kvStore.delete("missing"));
+    }
 
-        Thread t1 = new Thread(addTask);
-        Thread t2 = new Thread(addTask);
+    @Test
+    void testConcurrentAddDoesNotExceedMaxSize() throws InterruptedException {
+        int max = 50;
+        kvStore = new KVStore<>(max);
 
-        t1.start();
-        t2.start();
+        ExecutorService executor = Executors.newFixedThreadPool(10);
+        IntStream.range(0, max * 2).forEach(i ->
+                executor.submit(() -> kvStore.add("k" + i, "v" + i))
+        );
+        executor.shutdown();
+        assertTrue(executor.awaitTermination(1, TimeUnit.MINUTES));
 
-        t1.join();
-        t2.join();
-
-        assertEquals(1, kvStore.all().size());
+        assertTrue(kvStore.all().size() <= max);
     }
 }
