@@ -64,6 +64,7 @@ public class KVStore<K, V> {
             log.warn("Store is full. Failed to add key {}", key);
             return false;
         }
+
         map.put(key, val);
         log.debug("Added {}={}", key, val);
         schedulePersist();
